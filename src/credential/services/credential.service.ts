@@ -692,6 +692,11 @@ export class CredentialService {
       credentialDetail.registerCredentialStatus !== false;
     let verificationResult;
     try {
+      // DIDs made with /did/create may not be on chain. resolveDid() falls
+      // back to rebuilding the document from the app's own keys, and the SDK
+      // uses a given document instead of looking the DID up on chain.
+      const { didDocument: issuerDidDocument } =
+        (await this.didService.resolveDid(appDetail, issuer)) || {};
       Logger.log(
         'verfiyCredential() method: before calling hypersignVC.verify to verify credential',
         'CredentialService',
@@ -704,6 +709,7 @@ export class CredentialService {
         verificationResult = await hypersignCredential.bjjVC.verify({
           credential: verifyCredentialDto.credentialDocument as any, // will fix it latter
           issuerDid: issuer,
+          issuerDidDocument,
           verificationMethodId:
             verifyCredentialDto.credentialDocument.proof.verificationMethod,
           credentialStatusCheck,
@@ -712,6 +718,7 @@ export class CredentialService {
         verificationResult = await hypersignCredential.verify({
           credential: verifyCredentialDto.credentialDocument as any, // will fix it latter
           issuerDid: issuer,
+          issuerDidDocument,
           verificationMethodId:
             verifyCredentialDto.credentialDocument.proof.verificationMethod,
           credentialStatusCheck,
