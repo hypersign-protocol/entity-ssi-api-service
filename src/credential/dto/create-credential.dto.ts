@@ -60,6 +60,16 @@ export class ResolveCredentialMetadata {
   registerCredentialStatus: boolean;
 
   @ApiProperty({
+    name: 'transactionHash',
+    description:
+      'transaction hash of the credential status registration, when it was broadcast synchronously',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  transactionHash?: string;
+
+  @ApiProperty({
     name: 'transactionStatus',
     description: 'transactionStatus of credential',
     required: false,
