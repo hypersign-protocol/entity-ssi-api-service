@@ -674,11 +674,17 @@ export class CredentialService {
       );
 
       throw new NotFoundException([
-        `${issuerDetail.did} is not found`,
-        `${issuerDetail.did} does not belongs to the App id: ${appDetail.appId}`,
+        `${issuer} is not found`,
+        `${issuer} does not belongs to the App id: ${appDetail.appId}`,
       ]);
     }
     const hypersignCredential = new HypersignVerifiableCredential();
+    // A status is only on chain if it was registered at issuance. Skip the
+    // on-chain status check only when the credential was explicitly issued
+    // with registerCredentialStatus: false; older records without the field
+    // keep the check, matching resolveCredential().
+    const credentialStatusCheck =
+      credentialDetail.registerCredentialStatus !== false;
     let verificationResult;
     try {
       Logger.log(
@@ -695,6 +701,7 @@ export class CredentialService {
           issuerDid: issuer,
           verificationMethodId:
             verifyCredentialDto.credentialDocument.proof.verificationMethod,
+          credentialStatusCheck,
         });
       } else {
         verificationResult = await hypersignCredential.verify({
@@ -702,6 +709,7 @@ export class CredentialService {
           issuerDid: issuer,
           verificationMethodId:
             verifyCredentialDto.credentialDocument.proof.verificationMethod,
+          credentialStatusCheck,
         });
       }
     } catch (e: any) {

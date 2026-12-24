@@ -53,7 +53,7 @@
     "express-session": "^1.17.3",
     "fs": "^0.0.1-security",
     "hid-hd-wallet": "https://github.com/hypersign-protocol/hid-hd-wallet.git",
-    "hs-ssi-sdk": "https://github.com/hypersign-protocol/hid-ssi-js-sdk",
+    "hs-ssi-sdk": "github:hypersign-protocol/hid-ssi-js-sdk",
     "hypersign-edv-client": "github:hypersign-protocol/hypersign-edv-client",
     "idb-keyval": "^6.2.1",
     "ioredis": "^5.8.2",
