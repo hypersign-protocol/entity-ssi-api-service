@@ -69,7 +69,9 @@ export class TxSendModuleService {
       podName: 'txn-dynamic',
       granteeWalletAddress: address,
       tenent: appDetail.subdomain,
-      Tx_Query_API:
+      // The txn worker reads TX_QUERY_API; this service's own env var is still
+      // named Tx_Query_API (see .deploy/deployment.yaml).
+      TX_QUERY_API:
         this.configService.get('Tx_Query_API') ||
         'https://api.atman.hypersign.id/cosmos/tx/v1beta1/txs/',
       SSI_TXN_RESULT_EXCHANGE:

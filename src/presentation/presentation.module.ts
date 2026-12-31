@@ -20,6 +20,8 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { PresentationTemplateRepository } from './repository/presentation-template.repository';
 import { HidWalletService } from 'src/hid-wallet/services/hid-wallet.service';
 import { DidModule } from 'src/did/did.module';
+import { CredentialRepository } from 'src/credential/repository/credential.repository';
+import { credentialProviders } from 'src/credential/providers/credential.provider';
 import { WhitelistSSICorsMiddleware } from 'src/utils/middleware/cors.middleware';
 import { TrimMiddleware } from 'src/utils/middleware/trim.middleware';
 import { presentationTemplateProviders } from './providers/presentation.provider';
@@ -37,6 +39,8 @@ import { LogModule } from 'src/log/log.module';
     HidWalletService,
     ...databaseProviders,
     ...presentationTemplateProviders,
+    CredentialRepository,
+    ...credentialProviders,
   ],
 })
 export class PresentationModule implements NestModule {

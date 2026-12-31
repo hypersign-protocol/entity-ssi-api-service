@@ -289,8 +289,9 @@ export class CredentialService {
         credentialStatus,
         namespace: nameSpace,
       } as RegisterCredentialStatusDto;
+      let statusRegistrationResult: { transactionHash?: string } | undefined;
       if (registerCredentialStatus) {
-        await this.registerCredentialStatus(
+        statusRegistrationResult = await this.registerCredentialStatus(
           credStatus,
           appDetail,
           creditTransaction,
@@ -328,9 +329,10 @@ export class CredentialService {
         issuerDid,
         persist: persist,
         edvDocId: edvData && edvData.id ? edvData.id : '',
-        transactionHash: credentialStatusRegistrationResult
-          ? credentialStatusRegistrationResult.transactionHash
-          : '',
+        transactionHash:
+          statusRegistrationResult?.transactionHash ??
+          credentialStatusRegistrationResult?.transactionHash ??
+          '',
         type: { schemaType: signedCredential.type[1], schemaId }, // TODO : MAYBE REMOVE HARDCODING MAYBE NOT
         registerCredentialStatus: registerCredentialStatus
           ? registerCredentialStatus
@@ -344,6 +346,9 @@ export class CredentialService {
         type: credentialDetail.type,
         issuerDid: credentialDetail.issuerDid,
         registerCredentialStatus: credentialDetail.registerCredentialStatus,
+        ...(credentialDetail.transactionHash
+          ? { transactionHash: credentialDetail.transactionHash }
+          : {}),
       } as ResolveCredentialMetadata;
 
       return {
@@ -674,13 +679,24 @@ export class CredentialService {
       );
 
       throw new NotFoundException([
-        `${issuerDetail.did} is not found`,
-        `${issuerDetail.did} does not belongs to the App id: ${appDetail.appId}`,
+        `${issuer} is not found`,
+        `${issuer} does not belongs to the App id: ${appDetail.appId}`,
       ]);
     }
     const hypersignCredential = new HypersignVerifiableCredential();
+    // A status is only on chain if it was registered at issuance. Skip the
+    // on-chain status check only when the credential was explicitly issued
+    // with registerCredentialStatus: false; older records without the field
+    // keep the check, matching resolveCredential().
+    const credentialStatusCheck =
+      credentialDetail.registerCredentialStatus !== false;
     let verificationResult;
     try {
+      // DIDs made with /did/create may not be on chain. resolveDid() falls
+      // back to rebuilding the document from the app's own keys, and the SDK
+      // uses a given document instead of looking the DID up on chain.
+      const { didDocument: issuerDidDocument } =
+        (await this.didService.resolveDid(appDetail, issuer)) || {};
       Logger.log(
         'verfiyCredential() method: before calling hypersignVC.verify to verify credential',
         'CredentialService',
@@ -693,15 +709,19 @@ export class CredentialService {
         verificationResult = await hypersignCredential.bjjVC.verify({
           credential: verifyCredentialDto.credentialDocument as any, // will fix it latter
           issuerDid: issuer,
+          issuerDidDocument,
           verificationMethodId:
             verifyCredentialDto.credentialDocument.proof.verificationMethod,
+          credentialStatusCheck,
         });
       } else {
         verificationResult = await hypersignCredential.verify({
           credential: verifyCredentialDto.credentialDocument as any, // will fix it latter
           issuerDid: issuer,
+          issuerDidDocument,
           verificationMethodId:
             verifyCredentialDto.credentialDocument.proof.verificationMethod,
+          credentialStatusCheck,
         });
       }
     } catch (e: any) {
