@@ -31,6 +31,7 @@ import { generateAppId } from 'src/utils/utils';
 import { VerificationMethodRelationships } from 'hs-ssi-sdk/build/libs/generated/ssi/client/enums';
 import { DidSSIService } from 'src/did/services/did.ssi.service';
 import { DidService } from 'src/did/services/did.service';
+import { CredentialRepository } from 'src/credential/repository/credential.repository';
 @Injectable()
 export class PresentationService {
   constructor(
@@ -209,7 +210,66 @@ export class PresentationRequestService {
     private readonly config: ConfigService,
     private readonly hidWallet: HidWalletService,
     private readonly didSSIService: DidSSIService,
+    private readonly credentialRepository: CredentialRepository,
   ) {}
+
+  /**
+   * DID documents of the presentation's credential issuers (and their
+   * controllers) that this app can resolve. A DID made with /did/create may
+   * not be on chain: resolveDid() then rebuilds its document from the app's
+   * own keys. DIDs that resolve to nothing are left for the SDK to report.
+   */
+  private async resolveIssuerDidDocuments(
+    appDetail,
+    credentials: Array<any>,
+  ): Promise<Array<any>> {
+    const getId = (issuer) =>
+      typeof issuer === 'string' ? issuer : issuer?.id;
+    const queue: string[] = [
+      ...new Set(credentials.map((c) => getId(c?.issuer)).filter(Boolean)),
+    ] as string[];
+    const seen = new Set<string>();
+    const documents = [];
+    while (queue.length > 0) {
+      const did = queue.shift();
+      if (seen.has(did)) continue;
+      seen.add(did);
+      const resolved = await this.didService.resolveDid(appDetail, did);
+      const doc = resolved?.didDocument;
+      if (!doc || !Array.isArray(doc.verificationMethod)) continue;
+      documents.push(doc);
+      const controllers = Array.isArray(doc.controller)
+        ? doc.controller
+        : doc.controller
+        ? [doc.controller]
+        : [];
+      controllers.filter((c) => !seen.has(c)).forEach((c) => queue.push(c));
+    }
+    return documents;
+  }
+
+  /**
+   * The SDK's status check is one switch for the whole presentation. Turn it
+   * off only when every credential is recorded in this app as issued with
+   * registerCredentialStatus: false (credentials from DIDs not on chain are
+   * always issued that way). Any other credential keeps the check.
+   */
+  private async shouldCheckCredentialStatus(
+    appDetail,
+    credentials: Array<any>,
+  ): Promise<boolean> {
+    if (credentials.length === 0) return true;
+    const records = await Promise.all(
+      credentials.map((c) =>
+        this.credentialRepository.findOne({
+          appId: appDetail.appId,
+          credentialId: c?.id,
+        }),
+      ),
+    );
+    return !records.every((r) => r && r.registerCredentialStatus === false);
+  }
+
   async createPresentationRequest(
     createPresentationRequestDto: CreatePresentationRequestDto,
     appDetail,
@@ -428,6 +488,19 @@ export class PresentationRequestService {
       appDetail,
       holderDid,
     );
+    const credentials: Array<any> = Array.isArray(
+      presentation['verifiableCredential'],
+    )
+      ? presentation['verifiableCredential']
+      : [presentation['verifiableCredential']];
+    const issuerDidDocuments = await this.resolveIssuerDidDocuments(
+      appDetail,
+      credentials,
+    );
+    const credentialStatusCheck = await this.shouldCheckCredentialStatus(
+      appDetail,
+      credentials,
+    );
 
     let verifiedPresentationDetail;
     const holderVerificationMethodId =
@@ -441,6 +514,8 @@ export class PresentationRequestService {
         holderDidDocSigned: holderDidResolved.didDocument,
         holderVerificationMethodId: holderVerificationMethodId,
         issuerVerificationMethodId: issuerVerificationMethodId,
+        issuerDidDocuments,
+        credentialStatusCheck,
         challenge,
         domain,
       });
@@ -453,6 +528,8 @@ export class PresentationRequestService {
         holderDidDocSigned: holderDidResolved.didDocument,
         holderVerificationMethodId: holderVerificationMethodId,
         issuerVerificationMethodId: issuerVerificationMethodId,
+        issuerDidDocuments,
+        credentialStatusCheck,
         challenge,
       });
     }
