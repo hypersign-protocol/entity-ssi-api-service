@@ -289,8 +289,9 @@ export class CredentialService {
         credentialStatus,
         namespace: nameSpace,
       } as RegisterCredentialStatusDto;
+      let statusRegistrationResult: { transactionHash?: string } | undefined;
       if (registerCredentialStatus) {
-        await this.registerCredentialStatus(
+        statusRegistrationResult = await this.registerCredentialStatus(
           credStatus,
           appDetail,
           creditTransaction,
@@ -328,9 +329,10 @@ export class CredentialService {
         issuerDid,
         persist: persist,
         edvDocId: edvData && edvData.id ? edvData.id : '',
-        transactionHash: credentialStatusRegistrationResult
-          ? credentialStatusRegistrationResult.transactionHash
-          : '',
+        transactionHash:
+          statusRegistrationResult?.transactionHash ??
+          credentialStatusRegistrationResult?.transactionHash ??
+          '',
         type: { schemaType: signedCredential.type[1], schemaId }, // TODO : MAYBE REMOVE HARDCODING MAYBE NOT
         registerCredentialStatus: registerCredentialStatus
           ? registerCredentialStatus
@@ -344,6 +346,9 @@ export class CredentialService {
         type: credentialDetail.type,
         issuerDid: credentialDetail.issuerDid,
         registerCredentialStatus: credentialDetail.registerCredentialStatus,
+        ...(credentialDetail.transactionHash
+          ? { transactionHash: credentialDetail.transactionHash }
+          : {}),
       } as ResolveCredentialMetadata;
 
       return {
